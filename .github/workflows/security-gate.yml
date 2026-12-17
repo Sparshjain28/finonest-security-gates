@@ -4,7 +4,7 @@ name: Security gate (reusable)
 # Runs on pull requests, and also on direct pushes to a branch such as staging ("push mode":
 # it reviews what changed since the previous push, cannot block the push, and writes its report
 # to the run summary instead of a PR comment).
-# The kit lives in Sparshjain28/finonest-security-gates. Pin @v1 to a tag
+# The kit lives in Sparshjain28/finonest-security-gates. Pin @v2 to a tag
 # you control. In this repo's Settings > Actions > General > Access, allow
 # "Accessible from repositories in the organization".
 
@@ -81,7 +81,7 @@ jobs:
           persist-credentials: false
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
-      - uses: Sparshjain28/finonest-security-gates/actions/scanners@v1
+      - uses: Sparshjain28/finonest-security-gates/actions/scanners@v2
         with:
           base-sha: ${{ needs.range.outputs.base }}
           head-sha: ${{ needs.range.outputs.head }}
@@ -101,7 +101,7 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
       - id: review
-        uses: Sparshjain28/finonest-security-gates/actions/ai-review@v1
+        uses: Sparshjain28/finonest-security-gates/actions/ai-review@v2
         with:
           openai-api-key: ${{ secrets.OPENAI_API_KEY }}
           anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
@@ -137,7 +137,7 @@ jobs:
           persist-credentials: false
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
-      - uses: Sparshjain28/finonest-security-gates/actions/pr-acks@v1
+      - uses: Sparshjain28/finonest-security-gates/actions/pr-acks@v2
         with:
           base-sha: ${{ needs.range.outputs.base }}
           head-sha: ${{ needs.range.outputs.head }}

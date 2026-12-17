@@ -8,7 +8,7 @@ on:
 
 jobs:
   vapt:
-    uses: Sparshjain28/finonest-security-gates/.github/workflows/staging-vapt.yml@v1
+    uses: Sparshjain28/finonest-security-gates/.github/workflows/staging-vapt.yml@v2
     with:
       target-url: https://staging.example.com   # your STAGING url, never production
       mode: shadow

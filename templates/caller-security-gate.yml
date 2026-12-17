@@ -22,7 +22,7 @@ jobs:
   gate:
     # Fork PRs get no secrets. Gate internal branches only. Pushes are always internal.
     if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
-    uses: Sparshjain28/finonest-security-gates/.github/workflows/security-gate.yml@v1
+    uses: Sparshjain28/finonest-security-gates/.github/workflows/security-gate.yml@v2
     with:
       mode: shadow            # shadow | enforce
       dashboard-url: ""       # for example: https://gates.finonest.com  (empty = no live dashboard feed)

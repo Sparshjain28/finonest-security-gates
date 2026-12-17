@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   evidence:
-    uses: Sparshjain28/finonest-security-gates/.github/workflows/release-evidence.yml@v1
+    uses: Sparshjain28/finonest-security-gates/.github/workflows/release-evidence.yml@v2
     with:
       evidence-repo: Sparshjain28/audit-evidence
     secrets:

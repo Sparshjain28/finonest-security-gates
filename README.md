@@ -36,7 +36,7 @@ Only the pushed change is reviewed (the PR diff), never the whole repo. It runs 
 2. Replace the placeholder organisation name everywhere:
    `grep -rl YOUR-ORG . | xargs sed -i 's/YOUR-ORG/your-github-org/g'`
 3. Repo Settings > Actions > General > **Access**: choose "Accessible from repositories in the organization".
-4. Tag it: `git tag v1 && git push origin v1`. Projects pin `@v1`. Move the tag only after review, because a change here changes the gate for every repo.
+4. Tag it: `git tag v2 && git push origin v2`. Projects pin `@v2`. Move the tag only after review, because a change here changes the gate for every repo.
 5. Pin versions: Docker images in `actions/scanners/action.yml` and the workflows use `:latest`. After your first green run, replace them with exact tags or digests (supply-chain hygiene). Same for the SDKs in `actions/ai-review/requirements.txt`.
 
 ### 2. AI provider, key and spend limit

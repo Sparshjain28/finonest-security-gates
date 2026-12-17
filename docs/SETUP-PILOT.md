@@ -24,9 +24,9 @@ Shadow mode = the gate reads every PR and comments, but blocks nothing. Run it f
 1. In the org create a **private** repo named `finonest-security-gates`.
 2. Unzip the kit and replace the placeholder org name in every file:
    `grep -rl "YOUR-ORG" . | xargs sed -i 's/YOUR-ORG/<your-real-org>/g'` (on Mac: `sed -i ''`).
-3. Push it to `main`, then tag it: `git tag v1 && git push origin v1`. Projects call `@v1`.
+3. Push it to `main`, then tag it: `git tag v2 && git push origin v2`. Projects call `@v2`.
 4. Repo Settings > Actions > General > **Access**: choose "Accessible from repositories in the organization". Without this, other repos cannot use it.
-5. Pin the actions to hashes once: `export GITHUB_TOKEN=...; scripts/pin-actions.sh .`, review `git diff`, commit, move the tag (`git tag -f v1 && git push -f origin v1`).
+5. Pin the actions to hashes once: `export GITHUB_TOKEN=...; scripts/pin-actions.sh .`, review `git diff`, commit, move the tag (`git tag v3 && git push origin v3 (a new tag each time; then change @v2 to @v3 in the callers)`).
 
 ### 2. Prove the AI key works (on your own machine, not in chat)
 ```bash
