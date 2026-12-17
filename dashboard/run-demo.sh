@@ -12,7 +12,18 @@ if ! "$PY" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)' 2>
   exit 1
 fi
 
-PORT="${PORT:-8000}"
+# Use PORT if given, else the first free port from 8000 (something else on your Mac may already use 8000).
+PORT="${PORT:-$("$PY" -c '
+import socket
+for p in range(8000, 8100):
+    s = socket.socket()
+    try:
+        s.bind(("127.0.0.1", p)); print(p); break
+    except OSError:
+        pass
+    finally:
+        s.close()
+')}"
 WORK="$(mktemp -d)"
 "$PY" -m venv "$WORK/venv"
 "$WORK/venv/bin/pip" install --quiet -r requirements.txt
