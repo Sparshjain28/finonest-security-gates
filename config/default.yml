@@ -1,0 +1,91 @@
+# Default policy for every repo that uses the Finonest security gate.
+# Projects may override only the keys listed in run_review.load_config
+# (mode, models, chunk sizes, agents) through .security-gates/config.yml,
+# and that file is always read from the BASE branch, never from the PR.
+
+mode: shadow            # shadow = comment only. enforce = Critical/High block merge.
+
+# Which AI answers the review. Chosen here, centrally: a project cannot change it,
+# because it decides where the code goes. Keys come from the environment, never from this file:
+#   openai -> OPENAI_API_KEY    anthropic -> ANTHROPIC_API_KEY    gemini -> GEMINI_API_KEY
+provider: openai            # openai | anthropic | gemini
+
+# Leave blank to use the vendor's own address. Fill only for your own gateway or an
+# OpenAI-compatible model server.
+endpoints:
+  openai: ""
+  anthropic: ""
+  gemini: ""
+
+# Model ids per provider. "deep" reviewers need judgement; "fast" is for cheaper checks.
+# Copy ids from your own account (OpenAI: GET /v1/models). Run actions/ai-review/selftest.py
+# once on the server to prove the key and the id work.
+models:
+  openai:
+    deep: gpt-6.2-astra
+    fast: gpt-6.2-sol
+  anthropic:
+    deep: claude-sonnet-5-5
+    fast: claude-haiku-5-5
+  gemini:
+    deep: ""                # set to a Gemini model id before using provider: gemini
+    fast: ""
+
+max_output_tokens: 16000    # a cap per reply (reasoning models count thinking tokens in it)
+max_chunk_chars: 60000        # one model call covers about this much diff
+max_total_chars: 240000       # beyond this the PR counts as partly unreviewed
+
+# Policy that projects cannot override.
+fail_on_agent_error: true     # enforce mode: an agent that crashed fails the gate
+fail_on_partial_review: true  # enforce mode: too-large PR fails with "split it"
+max_waiver_days: 30           # a waiver may last at most this many days
+
+# Skills are checklists in ./skills/<name>/SKILL.md, loaded into the reviewer's prompt. A project can add
+# skills to a reviewer but cannot remove the ones listed here.
+agents:
+  - name: senior_reviewer
+    model: deep
+    skills: []
+  - name: security_tester
+    model: deep
+    skills: [secure-code-review, ci-pipeline-hardening, llm-feature-security]
+  - name: dpdp_privacy
+    model: deep
+    skills: [dpdp-privacy-review]
+  - name: fintech_domain
+    model: deep
+    skills: [fintech-lending-security]
+
+# Severity service levels (days from confirmation). Used in docs and tickets.
+sla_days:
+  Critical: 2
+  High: 7
+  Medium: 30
+  Low: 90
+
+# Acknowledgements the PR template must have ticked, by what the PR touches.
+acks:
+  always: [code_reviewed, findings_handled]
+  by_path:
+    privacy_mapped:
+      - "**/consent/**"
+      - "**/models/**"
+      - "**/migrations/**"
+      - "**/*kyc*"
+      - "**/*bureau*"
+      - "**/*cibil*"
+      - "**/*customer*"
+      - "**/*applicant*"
+      - "**/*lead*"
+      - ".security-gates/data-register.yml"
+    security_accepted:
+      - "**/auth/**"
+      - "**/*login*"
+      - "**/*payment*/**"
+      - "**/*lender*/**"
+      - "**/*bank*/**"
+      - ".github/**"
+      - ".security-gates/**"
+      - "**/Dockerfile"
+      - "**/*.tf"
+      - "**/nginx*"

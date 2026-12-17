@@ -1,0 +1,17 @@
+# Waivers for findings the security gate reports. This file is read from the BASE
+# branch, so a PR cannot waive its own findings: add the waiver in a separate PR
+# approved by CODEOWNERS (security team) first.
+#
+# Rules enforced by the gate:
+#   - approved_by and reason are required
+#   - expires minus granted may not exceed 30 days
+#   - an expired waiver stops working and the finding blocks again
+#
+# The fingerprint is shown at the bottom of each finding in the PR comment (id `abc123def456`).
+waivers: []
+# waivers:
+#   - fingerprint: "abc123def456"
+#     reason: "False positive: value is a public test constant"
+#     approved_by: "CTO"
+#     granted: 2026-12-15
+#     expires: 2027-01-10

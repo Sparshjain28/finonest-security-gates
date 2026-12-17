@@ -1,0 +1,8 @@
+# ruleid: dpdp-personal-data-in-url
+GET https://api.example.com/check?pan=ABCDE1234F
+# ruleid: dpdp-plain-http-external-call
+fetch("http://api.lender-example.com/v1/lead")
+# ok: dpdp-plain-http-external-call
+fetch("http://localhost:3000/health")
+# ok: dpdp-personal-data-in-url
+GET https://api.example.com/check?loan_id=12345

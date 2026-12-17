@@ -1,0 +1,29 @@
+# Copy to: <your-project-repo>/.github/dependabot.yml
+# Weekly update PRs, grouped so you get one PR per ecosystem. Every Dependabot PR goes through the same gate.
+# Keep the ecosystems you use and delete the rest.
+version: 2
+updates:
+  - package-ecosystem: github-actions     # keeps pinned action hashes current
+    directory: "/"
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 }     # wait a week after a release: most malicious versions are pulled by then
+    groups:
+      actions: { patterns: ["*"] }
+  - package-ecosystem: npm
+    directory: "/"
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 }     # wait a week after a release: most malicious versions are pulled by then
+    open-pull-requests-limit: 5
+    groups:
+      minor-and-patch: { update-types: [minor, patch] }
+  - package-ecosystem: pip
+    directory: "/"
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 }     # wait a week after a release: most malicious versions are pulled by then
+    open-pull-requests-limit: 5
+    groups:
+      minor-and-patch: { update-types: [minor, patch] }
+  - package-ecosystem: docker
+    directory: "/"
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 }     # wait a week after a release: most malicious versions are pulled by then

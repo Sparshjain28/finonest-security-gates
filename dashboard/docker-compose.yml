@@ -1,0 +1,31 @@
+services:
+  dashboard:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - gate-data:/data
+    ports:
+      - "127.0.0.1:8000:8000"   # only the local machine; the reverse proxy is the public door
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  # Optional: only if nothing else on this server uses ports 80/443.  docker compose --profile caddy up -d
+  caddy:
+    profiles: ["caddy"]
+    image: caddy:2
+    restart: unless-stopped
+    environment:
+      DASHBOARD_DOMAIN: ${DASHBOARD_DOMAIN:?set DASHBOARD_DOMAIN in .env}
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    depends_on: [dashboard]
+    network_mode: host   # so it can reach 127.0.0.1:8000
+
+volumes:
+  gate-data:
+  caddy-data:

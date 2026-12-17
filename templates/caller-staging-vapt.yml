@@ -1,0 +1,15 @@
+# Copy to: <your-project-repo>/.github/workflows/staging-vapt.yml
+name: Staging VAPT
+
+on:
+  schedule:
+    - cron: "30 20 * * *"      # nightly, 02:00 IST
+  workflow_dispatch:           # run by hand on a release candidate
+
+jobs:
+  vapt:
+    uses: Sparshjain28/finonest-security-gates/.github/workflows/staging-vapt.yml@v1
+    with:
+      target-url: https://staging.example.com   # your STAGING url, never production
+      mode: shadow
+      full-scan: false

@@ -1,0 +1,31 @@
+# Copy to: <your-project-repo>/.github/workflows/security-gate.yml
+# Already filled in for Sparshjain28. Start with mode: shadow, switch to enforce after the shadow period.
+name: Security gate
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, edited]
+
+concurrency:
+  group: security-gate-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  gate:
+    # Fork PRs get no secrets. Gate internal branches only.
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    uses: Sparshjain28/finonest-security-gates/.github/workflows/security-gate.yml@v1
+    with:
+      mode: shadow            # shadow | enforce
+      dashboard-url: ""       # for example: https://gates.finonest.com  (empty = no live dashboard feed)
+      test-command: ""        # for example: npm ci && npm test   or   pip install -r requirements.txt && pytest
+    secrets:
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      # Only the key of the provider set in config/default.yml is needed. Add the others if you switch:
+      # ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      # GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      # DASHBOARD_TOKEN: ${{ secrets.DASHBOARD_TOKEN }}   # uncomment together with dashboard-url

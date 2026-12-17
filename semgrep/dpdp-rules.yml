@@ -1,0 +1,86 @@
+rules:
+  - id: dpdp-python-personal-data-in-log
+    languages: [python]
+    severity: ERROR
+    message: >-
+      Personal or credential data may be written to a log or console. DPDP Act: keep personal data
+      out of logs (log an internal id or mask the value). Matched name: $NAME
+    metadata:
+      category: dpdp-safeguards
+    patterns:
+      - pattern-either:
+          - pattern: print(..., $NAME, ...)
+          - pattern: logging.$F(..., $NAME, ...)
+          - pattern: logger.$F(..., $NAME, ...)
+          - pattern: log.$F(..., $NAME, ...)
+          - pattern: print(..., $OBJ.$NAME, ...)
+          - pattern: logging.$F(..., $OBJ.$NAME, ...)
+          - pattern: logger.$F(..., $OBJ.$NAME, ...)
+      - metavariable-regex:
+          metavariable: $NAME
+          regex: (?i)^(aadhaar|aadhar|pan|pan_?(number|no|card)|mobile(_?(number|no))?|phone(_?(number|no))?|dob|date_?of_?birth|account_?(number|no)|bank_?account|ifsc|cibil(_?score)?|credit_?score|bureau_?(report|data)|otp|password|passwd|income|salary)$
+
+  - id: dpdp-js-personal-data-in-log
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      Personal or credential data may be written to a log or console. DPDP Act: keep personal data
+      out of logs (log an internal id or mask the value). Matched name: $NAME
+    metadata:
+      category: dpdp-safeguards
+    patterns:
+      - pattern-either:
+          - pattern: console.$F(..., $NAME, ...)
+          - pattern: logger.$F(..., $NAME, ...)
+          - pattern: console.$F(..., $OBJ.$NAME, ...)
+          - pattern: logger.$F(..., $OBJ.$NAME, ...)
+      - metavariable-regex:
+          metavariable: $NAME
+          regex: (?i)^(aadhaar|aadhar|pan|pan_?(number|no|card)|mobile(_?(number|no))?|phone(_?(number|no))?|dob|date_?of_?birth|account_?(number|no)|bank_?account|ifsc|cibil(_?score)?|credit_?score|bureau_?(report|data)|otp|password|passwd|income|salary)$
+
+  - id: dpdp-python-tls-verification-disabled
+    languages: [python]
+    severity: ERROR
+    message: >-
+      TLS certificate verification is disabled. Personal data sent over this connection can be intercepted.
+    metadata:
+      category: dpdp-safeguards
+    pattern-either:
+      - pattern: requests.$F(..., verify=False, ...)
+      - pattern: httpx.$F(..., verify=False, ...)
+      - pattern: ssl._create_unverified_context(...)
+
+  - id: dpdp-js-tls-verification-disabled
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      TLS certificate verification is disabled. Personal data sent over this connection can be intercepted.
+    metadata:
+      category: dpdp-safeguards
+    pattern-either:
+      - pattern: "{..., rejectUnauthorized: false, ...}"
+      - pattern: process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0"
+
+  - id: dpdp-personal-data-in-url
+    languages: [generic]
+    severity: ERROR
+    message: >-
+      Personal data looks to be sent in a URL query string. URLs end up in server logs, browser history
+      and analytics. Send it in the request body over HTTPS instead.
+    metadata:
+      category: dpdp-safeguards
+    pattern-regex: (?i)[?&](pan|aadhaar|aadhar|mobile|phone|dob|account_?no|otp|password)=
+
+  - id: dpdp-plain-http-external-call
+    languages: [generic]
+    severity: WARNING
+    message: >-
+      Plain http:// URL to a non-local host. Personal data must travel over HTTPS.
+    metadata:
+      category: dpdp-safeguards
+    pattern-regex: http://(?!localhost|127\.0\.0\.1|0\.0\.0\.0|host\.docker\.internal|\[::1\])[A-Za-z0-9][A-Za-z0-9.\-]*\.[A-Za-z]{2,}
+    paths:
+      exclude:
+        - "*.md"
+        - "*.lock"
+        - "package-lock.json"

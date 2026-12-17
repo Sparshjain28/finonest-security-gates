@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Finonest Security Gate</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <a class="skip" href="#app">Skip to content</a>
+  <header class="top">
+    <div class="top-in">
+      <a class="brand" href="#/"><img src="/static/logo.svg" alt="" width="32" height="32"><span>Security Gate</span></a>
+      <nav aria-label="Main">
+        <a id="nav-overview" href="#/">Overview</a>
+        <a id="nav-findings" href="#/findings">Findings</a>
+      </nav>
+      <div class="top-right">
+        <span id="live" class="live off" role="status"><i></i><span id="live-text">Connecting</span></span>
+        <img id="avatar" class="avatar" alt="" width="28" height="28" hidden>
+        <span id="who"></span>
+        <button id="signout" class="ghost" type="button">Sign out</button>
+      </div>
+    </div>
+  </header>
+  <main id="app" tabindex="-1"><p class="muted pad">Loading…</p></main>
+  <script src="/static/app.js" defer></script>
+</body>
+</html>

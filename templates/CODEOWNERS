@@ -1,0 +1,15 @@
+# Copy to: <your-project-repo>/.github/CODEOWNERS
+# Personal GitHub account: only usernames work here (teams exist only in organisations).
+# These people must approve any PR that touches these paths (once "Require review from Code Owners" can be turned on).
+# Add more usernames after the first one, separated by spaces, for example:  @Sparshjain28 @second-reviewer
+
+# The gate itself: nobody weakens it without the security owner.
+/.github/                       @Sparshjain28
+/.security-gates/               @Sparshjain28
+/.trivyignore                   @Sparshjain28
+
+# Personal data and consent
+/.security-gates/data-register.yml   @Sparshjain28
+
+# Everything else
+*                               @Sparshjain28

@@ -1,0 +1,79 @@
+name: Finonest AI review
+description: Diff-only AI review (senior, security, DPDP, fintech) that comments on the PR and can block merge.
+
+inputs:
+  openai-api-key:
+    description: OpenAI API key. Leave empty if the runner machine already has OPENAI_API_KEY in its environment.
+    required: false
+    default: ""
+  anthropic-api-key:
+    description: Anthropic API key (only if config provider is anthropic)
+    required: false
+    default: ""
+  gemini-api-key:
+    description: Gemini API key (only if config provider is gemini)
+    required: false
+    default: ""
+  dashboard-url:
+    description: Optional. https address of the dashboard. Leave empty to skip the live feed.
+    required: false
+    default: ""
+  dashboard-token:
+    description: Optional. Ingest token of the dashboard.
+    required: false
+    default: ""
+  github-token:
+    description: Token used to post the PR comment (needs pull-requests write)
+    required: true
+  base-sha:
+    required: true
+  head-sha:
+    required: true
+  pr-number:
+    required: true
+  pr-title:
+    required: false
+    default: ""
+  mode:
+    description: shadow or enforce. Empty means use the project config (default shadow).
+    required: false
+    default: ""
+
+outputs:
+  result-dir:
+    description: Folder holding findings.json and summary.md
+    value: security-gate-out
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+    - name: Install dependencies
+      shell: bash
+      run: pip install --quiet -r "${{ github.action_path }}/requirements.txt"
+    - name: Run AI review
+      shell: bash
+      env:
+        IN_OPENAI_API_KEY: ${{ inputs.openai-api-key }}
+        IN_ANTHROPIC_API_KEY: ${{ inputs.anthropic-api-key }}
+        IN_GEMINI_API_KEY: ${{ inputs.gemini-api-key }}
+        IN_DASHBOARD_URL: ${{ inputs.dashboard-url }}
+        IN_DASHBOARD_TOKEN: ${{ inputs.dashboard-token }}
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+        PR_TITLE: ${{ inputs.pr-title }}
+        MODE: ${{ inputs.mode }}
+        BASE_SHA: ${{ inputs.base-sha }}
+        HEAD_SHA: ${{ inputs.head-sha }}
+        PR_NUMBER: ${{ inputs.pr-number }}
+        REPO: ${{ github.repository }}
+      run: |
+        # Export a key only when one was passed, so a key already in the runner's environment is kept.
+        for v in OPENAI_API_KEY ANTHROPIC_API_KEY GEMINI_API_KEY DASHBOARD_URL DASHBOARD_TOKEN; do
+          given="IN_$v"
+          if [ -n "${!given}" ]; then export "$v=${!given}"; fi
+        done
+        args=(--base "$BASE_SHA" --head "$HEAD_SHA" --pr "$PR_NUMBER" --repo "$REPO" --out security-gate-out)
+        if [ -n "$MODE" ]; then args+=(--mode "$MODE"); fi
+        python "${{ github.action_path }}/run_review.py" "${args[@]}"

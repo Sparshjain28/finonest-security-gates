@@ -1,0 +1,6 @@
+{$DASHBOARD_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:8000 {
+		flush_interval -1   # live stream must not be buffered
+	}
+}

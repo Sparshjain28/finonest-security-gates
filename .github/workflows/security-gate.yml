@@ -1,0 +1,118 @@
+name: Security gate (reusable)
+
+# Call this from each project repo. See templates/caller-security-gate.yml.
+# The kit lives in Sparshjain28/finonest-security-gates. Pin @v1 to a tag
+# you control. In this repo's Settings > Actions > General > Access, allow
+# "Accessible from repositories in the organization".
+
+on:
+  workflow_call:
+    inputs:
+      mode:
+        description: shadow (comment only) or enforce (block merge)
+        type: string
+        default: shadow
+      test-command:
+        description: Optional command that runs the project's tests
+        type: string
+        default: ""
+      dashboard-url:
+        description: Optional https address of the gate dashboard (live feed). Empty = off.
+        type: string
+        default: ""
+    secrets:
+      OPENAI_API_KEY:
+        required: false
+      ANTHROPIC_API_KEY:
+        required: false
+      GEMINI_API_KEY:
+        required: false
+      DASHBOARD_TOKEN:
+        required: false
+
+jobs:
+  scanners:
+    name: Scanners
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - uses: Sparshjain28/finonest-security-gates/actions/scanners@v1
+        with:
+          base-sha: ${{ github.event.pull_request.base.sha }}
+          head-sha: ${{ github.event.pull_request.head.sha }}
+          mode: ${{ inputs.mode }}
+
+  ai-review:
+    name: AI review
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - id: review
+        uses: Sparshjain28/finonest-security-gates/actions/ai-review@v1
+        with:
+          openai-api-key: ${{ secrets.OPENAI_API_KEY }}
+          anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
+          gemini-api-key: ${{ secrets.GEMINI_API_KEY }}
+          dashboard-url: ${{ inputs.dashboard-url }}
+          dashboard-token: ${{ secrets.DASHBOARD_TOKEN }}
+          github-token: ${{ github.token }}
+          base-sha: ${{ github.event.pull_request.base.sha }}
+          head-sha: ${{ github.event.pull_request.head.sha }}
+          pr-number: ${{ github.event.pull_request.number }}
+          pr-title: ${{ github.event.pull_request.title }}
+          mode: ${{ inputs.mode }}
+      - name: Keep the findings as evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: security-gate-findings
+          path: security-gate-out/
+          retention-days: 90
+          if-no-files-found: ignore
+
+  acknowledgements:
+    name: Acknowledgements
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - uses: Sparshjain28/finonest-security-gates/actions/pr-acks@v1
+        with:
+          base-sha: ${{ github.event.pull_request.base.sha }}
+          head-sha: ${{ github.event.pull_request.head.sha }}
+          pr-body: ${{ github.event.pull_request.body }}
+          mode: ${{ inputs.mode }}
+
+  tests:
+    name: Tests
+    if: ${{ inputs.test-command != '' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha }}
+      - name: Run project tests
+        env:
+          TEST_COMMAND: ${{ inputs.test-command }}
+        run: bash -c "$TEST_COMMAND"

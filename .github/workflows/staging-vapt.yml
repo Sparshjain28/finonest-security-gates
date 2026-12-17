@@ -1,0 +1,84 @@
+name: Staging VAPT (reusable)
+
+# Automated attack checks against YOUR STAGING build. Never point this at
+# production or at a system you do not own. Run it on release candidates and
+# nightly. It does not replace the quarterly external VAPT by a certified tester.
+
+on:
+  workflow_call:
+    inputs:
+      target-url:
+        description: Staging base URL, for example https://staging.example.com
+        type: string
+        required: true
+      mode:
+        description: shadow (report only) or enforce (fail on findings)
+        type: string
+        default: shadow
+      full-scan:
+        description: true runs the ZAP active scan (attacks the target). Staging only.
+        type: boolean
+        default: false
+
+jobs:
+  vapt:
+    name: ZAP and Nuclei
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Check the target looks like staging
+        env:
+          TARGET: ${{ inputs.target-url }}
+        run: |
+          case "$TARGET" in
+            https://*) ;;
+            *) echo "::error::target-url must start with https://"; exit 1 ;;
+          esac
+          case "$TARGET" in
+            *staging*|*stage*|*test*|*uat*|*qa*) ;;
+            *) echo "::error::target-url must contain staging, stage, test, uat or qa. Refusing to attack something that may be production."; exit 1 ;;
+          esac
+
+      - name: ZAP scan
+        id: zap
+        env:
+          TARGET: ${{ inputs.target-url }}
+          FULL: ${{ inputs.full-scan }}
+        run: |
+          set +e
+          mkdir -p reports && chmod 777 reports
+          script=zap-baseline.py
+          if [ "$FULL" = "true" ]; then script=zap-full-scan.py; fi
+          docker run --rm -u root -v "$PWD/reports:/zap/wrk:rw" ghcr.io/zaproxy/zaproxy:stable \
+            "$script" -t "$TARGET" -J zap.json -r zap.html -m 5
+          echo "rc=$?" >> "$GITHUB_OUTPUT"
+
+      - name: Nuclei scan (High and Critical templates)
+        id: nuclei
+        env:
+          TARGET: ${{ inputs.target-url }}
+        run: |
+          set +e
+          docker run --rm -v "$PWD/reports:/out" projectdiscovery/nuclei:latest \
+            -u "$TARGET" -severity high,critical -jsonl -o /out/nuclei.jsonl -silent
+          if [ -s reports/nuclei.jsonl ]; then echo "found=true" >> "$GITHUB_OUTPUT"; else echo "found=false" >> "$GITHUB_OUTPUT"; fi
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vapt-reports
+          path: reports/
+          retention-days: 90
+
+      - name: Decide
+        env:
+          MODE: ${{ inputs.mode }}
+          ZAP_RC: ${{ steps.zap.outputs.rc }}
+          NUCLEI_FOUND: ${{ steps.nuclei.outputs.found }}
+        run: |
+          echo "ZAP exit code: $ZAP_RC (0 clean, 1 failures, 2 warnings). Nuclei High/Critical found: $NUCLEI_FOUND"
+          if [ "$MODE" = "enforce" ] && { [ "$ZAP_RC" = "1" ] || [ "$NUCLEI_FOUND" = "true" ]; }; then
+            echo "::error::Staging VAPT found failures. Open the vapt-reports artifact."
+            exit 1
+          fi

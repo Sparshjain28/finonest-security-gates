@@ -1,0 +1,15 @@
+# Project settings. Read from the BASE branch, so a PR cannot change them for itself.
+# Only these keys are honoured: mode, models, max_chunk_chars, max_total_chars, agents.
+# Waiver limits, fail-closed rules and acknowledgement rules are central and cannot be overridden here.
+mode: shadow          # change to enforce after the shadow period
+# models:             # per provider; the provider itself is chosen centrally
+#   openai:
+#     deep: gpt-6.2-astra
+#     fast: gpt-6.2-sol
+# agents:             # drop an agent that does not apply, or run one on the cheaper model.
+#   - name: senior_reviewer     # Skills given centrally (see skills/ in the gate repo) cannot be removed here;
+#     model: fast               # you may add more, e.g.  skills: [threat-modeling]
+#   - name: security_tester
+#     model: deep
+#   - name: dpdp_privacy
+#     model: deep

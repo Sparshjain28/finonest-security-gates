@@ -1,0 +1,31 @@
+name: Finonest PR acknowledgements
+description: Fails when the PR description lacks the acknowledgements required for the files it touches.
+
+inputs:
+  base-sha:
+    required: true
+  head-sha:
+    required: true
+  pr-body:
+    required: false
+    default: ""
+  mode:
+    required: false
+    default: shadow
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+    - shell: bash
+      run: pip install --quiet "pyyaml>=6,<7"
+    - name: Check acknowledgements
+      shell: bash
+      env:
+        PR_BODY: ${{ inputs.pr-body }}
+        BASE_SHA: ${{ inputs.base-sha }}
+        HEAD_SHA: ${{ inputs.head-sha }}
+        MODE: ${{ inputs.mode }}
+      run: python "${{ github.action_path }}/check_pr_acks.py" --base "$BASE_SHA" --head "$HEAD_SHA" --mode "$MODE"

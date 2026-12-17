@@ -1,0 +1,21 @@
+# Personal data register for this repo (DPDP Act). The DPDP reviewer compares every
+# change against this list: a personal data field that is not here is a High finding.
+# Keep it short and true. Owned by the privacy owner (see CODEOWNERS).
+version: 1
+owner: "privacy-owner@example.com"
+fields:
+  - name: pan_number
+    where: "applicants table, column pan_number"
+    purpose: "Identity check for loan application"
+    lawful_basis: "Consent (CMS purpose: loan_application)"
+    shared_with: ["Lender APIs (HDFC, ICICI)"]
+    retention: "Delete or anonymise 8 years after loan closure"
+    protection: "Encrypted at rest, masked in UI, never logged"
+  - name: mobile_number
+    where: "leads table, column mobile"
+    purpose: "Contacting the applicant about their application"
+    lawful_basis: "Consent (CMS purpose: lead_contact)"
+    shared_with: ["Lender APIs"]
+    retention: "Delete 24 months after last contact if no loan"
+    protection: "Encrypted at rest, masked in logs"
+# Replace the two examples above with your real fields, then delete this comment.

@@ -1,0 +1,7 @@
+# Pin exact versions (with hashes if you can) after your first green run.
+# Only the SDK of the provider you use is imported, but all three are installed so that
+# switching provider in config/default.yml needs no other change.
+pyyaml>=6,<7
+openai>=2
+anthropic>=0.40
+google-genai>=1

@@ -1,0 +1,26 @@
+name: Finonest evidence pack
+description: Builds a hashed audit pack (approvals, checks, gate summary) for a commit that landed on the default branch.
+
+inputs:
+  github-token:
+    required: true
+  sha:
+    required: true
+  out:
+    required: false
+    default: evidence
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+    - name: Build pack
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+        SHA: ${{ inputs.sha }}
+        OUT: ${{ inputs.out }}
+        REPO: ${{ github.repository }}
+      run: python "${{ github.action_path }}/build_pack.py" --repo "$REPO" --sha "$SHA" --out "$OUT"

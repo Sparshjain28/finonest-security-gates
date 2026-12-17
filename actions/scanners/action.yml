@@ -1,0 +1,81 @@
+name: Finonest scanners
+description: gitleaks (secrets in this PR's commits), Semgrep (new findings only, plus DPDP rules) and Trivy (dependencies, containers, IaC).
+
+inputs:
+  base-sha:
+    required: true
+  head-sha:
+    required: true
+  mode:
+    description: shadow = report only, enforce = fail the job on findings
+    required: false
+    default: shadow
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+
+    - name: gitleaks (secrets in the commits of this PR)
+      id: gitleaks
+      shell: bash
+      env:
+        BASE_SHA: ${{ inputs.base-sha }}
+        HEAD_SHA: ${{ inputs.head-sha }}
+      run: |
+        set +e
+        # GIT_CONFIG_* avoids git's "dubious ownership" error inside the container.
+        docker run --rm -v "$PWD:/repo" \
+          -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/repo \
+          zricethezav/gitleaks:latest detect --source /repo \
+          --log-opts="${BASE_SHA}..${HEAD_SHA}" --redact --no-banner --exit-code 1
+        echo "rc=$?" >> "$GITHUB_OUTPUT"
+
+    - name: Semgrep (only findings new in this PR)
+      id: semgrep
+      shell: bash
+      env:
+        BASE_SHA: ${{ inputs.base-sha }}
+      run: |
+        set +e
+        pip install --quiet "semgrep==1.189.0"
+        semgrep scan --metrics=off --error --baseline-commit "$BASE_SHA" \
+          --config p/owasp-top-ten --config p/security-audit \
+          --config "${{ github.action_path }}/../../semgrep/dpdp-rules.yml" .
+        echo "rc=$?" >> "$GITHUB_OUTPUT"
+
+    - name: Trivy (dependencies, containers, IaC; HIGH and CRITICAL)
+      id: trivy
+      shell: bash
+      run: |
+        set +e
+        # Known and accepted older issues belong in .trivyignore (reviewed by CODEOWNERS).
+        docker run --rm -v "$PWD:/src" -w /src aquasec/trivy:latest fs \
+          --scanners vuln,misconfig --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 .
+        echo "rc=$?" >> "$GITHUB_OUTPUT"
+
+    - name: Decide
+      shell: bash
+      env:
+        MODE: ${{ inputs.mode }}
+        GL: ${{ steps.gitleaks.outputs.rc }}
+        SG: ${{ steps.semgrep.outputs.rc }}
+        TV: ${{ steps.trivy.outputs.rc }}
+      run: |
+        {
+          echo "### Scanner results (mode: $MODE)"
+          echo "| Scanner | Exit code | Result |"
+          echo "|---|---|---|"
+          for pair in "gitleaks:$GL" "semgrep:$SG" "trivy:$TV"; do
+            n="${pair%%:*}"; c="${pair##*:}"
+            if [ "$c" = "0" ]; then r="clean"; else r="findings"; fi
+            echo "| $n | $c | $r |"
+          done
+        } >> "$GITHUB_STEP_SUMMARY"
+        if [ "$MODE" = "enforce" ] && { [ "$GL" != "0" ] || [ "$SG" != "0" ] || [ "$TV" != "0" ]; }; then
+          echo "::error::A scanner reported findings. See the step logs above."
+          exit 1
+        fi
+        echo "Scanners done (mode: $MODE)."

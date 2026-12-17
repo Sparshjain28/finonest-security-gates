@@ -1,0 +1,13 @@
+# Copy to: <your-project-repo>/.pre-commit-config.yaml
+# Install once per developer machine:  pip install pre-commit && pre-commit install
+# Catches secrets before they ever reach Git history.
+repos:
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.21.2          # check the latest release and pin it
+    hooks:
+      - id: gitleaks
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: detect-private-key
+      - id: check-added-large-files

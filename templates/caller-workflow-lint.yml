@@ -1,0 +1,25 @@
+# Copy to: <your-project-repo>/.github/workflows/workflow-lint.yml
+# Checks that nobody weakens the pipeline itself: script injection, loose permissions, risky triggers,
+# credentials left in checkouts. Runs only when workflow files change.
+name: Workflow lint
+on:
+  pull_request:
+    paths: [".github/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  zizmor:
+    name: zizmor
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4          # pin to a commit hash with scripts/pin-actions.sh
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install "zizmor==1.33.1"
+      - name: "Lint workflows (offline, needs no token)"
+        run: zizmor --offline --no-progress --min-severity medium .
