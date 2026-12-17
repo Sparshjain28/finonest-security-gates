@@ -79,12 +79,15 @@ class DB:
                ON CONFLICT(repo, number) DO UPDATE SET title=:title, author=:author, state=:state, draft=:draft,
                head_sha=:head_sha, url=:url, updated_at=:updated_at""", p)
 
-    def ensure_pr(self, c, repo: str, number: int, sha: str) -> None:
-        """If the engine reports before (or without) the GitHub webhook, show a placeholder row. Never overwrites."""
+    def ensure_pr(self, c, repo: str, number: int, sha: str, title: str = "") -> None:
+        """If the engine reports before (or without) the GitHub webhook, show a placeholder row. Never overwrites.
+        A negative number is a direct push (no pull request): it is stored with state 'push'."""
+        push = number < 0
         c.execute(
             """INSERT OR IGNORE INTO prs (repo, number, title, author, state, draft, head_sha, url, updated_at)
-               VALUES (?, ?, ?, '', 'open', 0, ?, ?, ?)""",
-            (repo, number, f"(pull request #{number})", sha, f"https://github.com/{repo}/pull/{number}",
+               VALUES (?, ?, ?, '', ?, 0, ?, ?, ?)""",
+            (repo, number, title or ("(push)" if push else f"(pull request #{number})"), "push" if push else "open", sha,
+             f"https://github.com/{repo}/commit/{sha}" if push else f"https://github.com/{repo}/pull/{number}",
              datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")))
 
     def upsert_run(self, c, r: dict) -> bool:

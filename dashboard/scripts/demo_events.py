@@ -94,6 +94,13 @@ job(R2, 7001, 9004, "in_progress", [
 for stage, detail in [("started", "6 file(s) to review, 1 withheld, mode shadow, provider openai"),
                       ("senior_reviewer", "done, 0 finding(s) kept"), ("security_tester", "reviewing")]:
     ingest("/ingest/progress", {"repo": R2, "pr": 18, "head_sha": D, "stage": stage, "detail": detail}); time.sleep(0.2)
+# 5) a direct push to staging (no pull request): negative key, shown with a title the engine sends
+P = "f" * 7 + "0" * 33
+PK = -int(P[:7], 16)
+for stage, detail in [("started", "3 file(s) to review, 0 withheld, mode shadow, provider openai"),
+                      ("senior_reviewer", "done, 2 finding(s) kept"), ("security_tester", "reviewing")]:
+    ingest("/ingest/progress", {"repo": R1, "pr": PK, "head_sha": P, "title": "Push to staging: fix loan search paging",
+                                "stage": stage, "detail": detail}); time.sleep(0.2)
 # a hostile title: must show as plain text
 pr(R1, 43, '<img src=x onerror=alert(1)> "quote" <script>alert(2)</script>', "x", "e" * 40)
 print("demo data posted")

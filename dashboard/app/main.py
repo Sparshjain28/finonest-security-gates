@@ -21,7 +21,7 @@ import httpx
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from . import auth
 from .config import Settings
@@ -46,10 +46,18 @@ def _cutoff(delta: timedelta) -> str:
 
 
 # ------------------------------------------------------------------ ingest models (strict, size-capped)
+def _pr_number_ok(v: int) -> int:
+    if v == 0:
+        raise ValueError("pr must be a pull request number, or a negative push key")
+    return v
+
+
 class ProgressIn(BaseModel):
     repo: str = Field(pattern=REPO_RE)
-    pr: int = Field(ge=1)
+    pr: int = Field(ge=-2_147_483_647, le=2_147_483_647)  # negative = a direct push, no pull request
     head_sha: str = Field(pattern=SHA_RE)
+    title: str = Field(default="", max_length=200)
+    _pr_ok = field_validator("pr")(_pr_number_ok)
     stage: str = Field(max_length=80)
     detail: str = Field(default="", max_length=300)
 
@@ -67,8 +75,10 @@ class FindingIn(BaseModel):
 
 class ReportIn(BaseModel):
     repo: str = Field(pattern=REPO_RE)
-    pr: int = Field(ge=1)
+    pr: int = Field(ge=-2_147_483_647, le=2_147_483_647)
     head_sha: str = Field(pattern=SHA_RE)
+    title: str = Field(default="", max_length=200)
+    _pr_ok = field_validator("pr")(_pr_number_ok)
     run_id: int | None = None
     mode: Literal["shadow", "enforce"]
     passed: bool
@@ -179,6 +189,53 @@ def _progress(c, repo, pr, limit=40) -> list:
     return [dict(r) for r in reversed(rows)]
 
 
+AGENT_LABELS = {"senior_reviewer": "Senior Reviewer", "security_tester": "Security Tester",
+                "dpdp_privacy": "Privacy Officer", "fintech_domain": "Fintech Expert"}
+TEAM_WINDOW = timedelta(hours=6)
+
+
+def build_team(db: DB, limit: int = 2) -> list:
+    """The AI reviewers as a small team: what each one is doing in the newest review sessions.
+    A session is one commit of one pull request (or push). Built from the engine's progress feed only."""
+    out = []
+    with db.conn() as c:
+        sessions = c.execute(
+            "SELECT repo, pr_number, head_sha, MIN(ts) started, MAX(ts) updated, MAX(id) last_id FROM progress "
+            "WHERE ts > ? GROUP BY repo, pr_number, head_sha ORDER BY last_id DESC LIMIT ?",
+            (_cutoff(TEAM_WINDOW), limit)).fetchall()
+        for sx in sessions:
+            rows = c.execute("SELECT stage, detail FROM progress WHERE repo=? AND pr_number=? AND head_sha=? "
+                             "ORDER BY id", (sx["repo"], sx["pr_number"], sx["head_sha"])).fetchall()
+            last = {}
+            for r in rows:
+                last[r["stage"]] = r["detail"] or ""
+            last.pop("started", None)
+            rep = c.execute("SELECT passed, created_at FROM reports WHERE repo=? AND pr_number=? AND head_sha=? "
+                            "ORDER BY id DESC LIMIT 1", (sx["repo"], sx["pr_number"], sx["head_sha"])).fetchone()
+            finished = rep is not None
+            names = list(AGENT_LABELS) + [k for k in last if k not in AGENT_LABELS]
+            agents = []
+            for k in names:
+                d = last.get(k)
+                if d is None:
+                    state = "skipped" if finished else "waiting"
+                elif d.startswith("FAILED"):
+                    state = "failed"
+                elif d.startswith("done"):
+                    state = "done"
+                else:
+                    state = "working"
+                agents.append({"key": k, "label": AGENT_LABELS.get(k, k.replace("_", " ").title()),
+                               "state": state, "detail": (d or "")[:120]})
+            title = c.execute("SELECT title, state FROM prs WHERE repo=? AND number=?",
+                              (sx["repo"], sx["pr_number"])).fetchone()
+            out.append({"repo": sx["repo"], "pr": sx["pr_number"], "head_sha": sx["head_sha"],
+                        "title": title["title"] if title else "", "push": sx["pr_number"] < 0,
+                        "started_at": sx["started"], "updated_at": sx["updated"], "finished": finished,
+                        "passed": bool(rep["passed"]) if rep else None, "agents": agents})
+    return out
+
+
 def build_overview(db: DB) -> dict:
     with db.conn() as c:
         live = []
@@ -217,7 +274,7 @@ def build_overview(db: DB) -> dict:
                  "needs_attention": would_block, "open_findings": open_sev,
                  "reviews_30d": agg["n"], "blocked_30d": agg["blocked"],
                  "tokens_in_30d": agg["ti"], "tokens_out_30d": agg["tout"]}
-    return {"live": live, "prs": prs, "stats": stats}
+    return {"live": live, "prs": prs, "stats": stats, "team": build_team(db)}
 
 
 def build_pr(db: DB, repo: str, number: int) -> dict | None:
@@ -252,7 +309,8 @@ def build_pr(db: DB, repo: str, number: int) -> dict | None:
 def build_findings(db: DB, severity: str | None, include_waived: bool) -> list:
     out = []
     with db.conn() as c:
-        for pr in c.execute("SELECT * FROM prs WHERE state='open' ORDER BY updated_at DESC LIMIT 200").fetchall():
+        for pr in c.execute("SELECT * FROM prs WHERE state='open' OR (state='push' AND updated_at > ?) "
+                              "ORDER BY updated_at DESC LIMIT 200", (_cutoff(timedelta(days=2)),)).fetchall():
             rep = db.latest_report(c, pr["repo"], pr["number"], pr["head_sha"])
             if not rep:
                 continue
@@ -343,7 +401,7 @@ def create_app(settings: Settings, http_factory=None) -> FastAPI:
     def ingest_progress(body: ProgressIn):
         db = app.state.db
         with db.conn() as c:
-            db.ensure_pr(c, body.repo, body.pr, body.head_sha)
+            db.ensure_pr(c, body.repo, body.pr, body.head_sha, body.title)
             db.add_progress(c, body.repo, body.pr, body.head_sha, body.stage, body.detail)
         app.state.bus.publish({"type": "progress", "repo": body.repo, "pr": body.pr})
         return {"ok": True}
@@ -357,7 +415,7 @@ def create_app(settings: Settings, http_factory=None) -> FastAPI:
                "reasons_json": json.dumps(body.reasons), "created_at": _iso(datetime.now(timezone.utc)),
                "findings": [f.model_dump() for f in body.findings]}
         with db.conn() as c:
-            db.ensure_pr(c, body.repo, body.pr, body.head_sha)
+            db.ensure_pr(c, body.repo, body.pr, body.head_sha, body.title)
             rid = db.add_report(c, rep)
         app.state.bus.publish({"type": "report", "repo": body.repo, "pr": body.pr})
         return {"ok": True, "report_id": rid}
@@ -372,7 +430,7 @@ def create_app(settings: Settings, http_factory=None) -> FastAPI:
         return build_overview(app.state.db)
 
     @app.get("/api/pr")
-    def pr_detail(repo: str = Query(pattern=REPO_RE), number: int = Query(ge=1), user=Depends(auth.require_user)):
+    def pr_detail(repo: str = Query(pattern=REPO_RE), number: int = Query(ge=-2_147_483_647, le=2_147_483_647), user=Depends(auth.require_user)):
         data = build_pr(app.state.db, repo, number)
         if data is None:
             raise HTTPException(404, "unknown pull request")

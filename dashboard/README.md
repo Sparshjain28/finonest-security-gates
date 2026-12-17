@@ -70,3 +70,17 @@ export DASHBOARD_DB=/tmp/demo.db GITHUB_WEBHOOK_SECRET=$(python3 -c "print('w'*2
 uvicorn app.main:app_from_env --factory --port 8765 &
 python3 scripts/demo_events.py http://localhost:8765 $GITHUB_WEBHOOK_SECRET $INGEST_TOKEN
 ```
+
+
+## The AI team screen and pushes
+
+- The top of the Overview shows the four AI reviewers as small characters. They bob and show dots while they
+  read code, get a green tick when done, a red mark if they got stuck, and sleep when nothing is running.
+  It is drawn from the engine's progress feed (`/ingest/progress`), so it needs `DASHBOARD_URL` and
+  `DASHBOARD_TOKEN` in the project's caller workflow.
+- A direct push (for example to `staging`, no pull request) shows up too. The engine sends a negative number made
+  from the commit (a push can never clash with a real PR number) and a title such as
+  `Push to staging: fix loan search`. These rows have state `push`, appear under the **Pushes** filter, and their
+  findings appear on the Findings tab for 2 days.
+- Push rows come only from the engine feed. GitHub webhooks for push runs carry no PR, so the Workflow runs list
+  stays empty for them.

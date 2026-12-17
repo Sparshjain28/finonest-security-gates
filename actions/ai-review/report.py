@@ -37,19 +37,31 @@ def _post(path: str, payload: dict) -> None:
         print(f"::warning::dashboard not updated ({type(e).__name__})")
 
 
+def _push_key(head: str) -> int:
+    """A push has no PR number. The dashboard keys it by a negative number made from the commit, so it can
+    never collide with a real PR number."""
+    try:
+        return -max(1, int((head or "")[:7], 16))
+    except ValueError:
+        return -1
+
+
 class Reporter:
     def __init__(self, repo: str, pr: int, head: str):
-        self.repo, self.pr, self.head = repo, int(pr), head
+        self.repo, self.head = repo, head
+        self.push = int(pr) <= 0
+        self.pr = _push_key(head) if self.push else int(pr)
+        self.title = ""
+        if self.push:
+            branch = os.environ.get("GITHUB_REF_NAME", "").strip()
+            msg = (os.environ.get("PR_TITLE", "").strip().splitlines() or [""])[0]
+            self.title = f"Push to {branch}: {msg}"[:200] if branch else f"Push: {msg}"[:200]
 
     def progress(self, stage: str, detail: str = "") -> None:
-        if self.pr <= 0:
-            return  # push mode (no pull request): the dashboard tracks pull requests only
-        _post("/ingest/progress", {"repo": self.repo, "pr": self.pr, "head_sha": self.head,
+        _post("/ingest/progress", {"repo": self.repo, "pr": self.pr, "head_sha": self.head, "title": self.title,
                                    "stage": stage[:80], "detail": detail[:300]})
 
     def report(self, *, mode: str, passed: bool, reasons, provider: str, usage: dict, dropped: int, findings) -> None:
-        if self.pr <= 0:
-            return
         run_id = os.environ.get("GITHUB_RUN_ID", "")
         items = []
         for f in findings[:200]:
@@ -59,7 +71,7 @@ class Reporter:
                           "agents": [str(a)[:40] for a in (f.get("agents") or [])][:10],
                           "waived": bool(f.get("waived"))})
         _post("/ingest/report", {
-            "repo": self.repo, "pr": self.pr, "head_sha": self.head,
+            "repo": self.repo, "pr": self.pr, "head_sha": self.head, "title": self.title,
             "run_id": int(run_id) if run_id.isdigit() else None, "mode": mode, "passed": bool(passed),
             "reasons": [str(r)[:300] for r in reasons][:20], "provider": provider[:20],
             "tokens_in": int(usage.get("in", 0)), "tokens_out": int(usage.get("out", 0)),

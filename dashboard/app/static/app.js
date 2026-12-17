@@ -108,8 +108,80 @@
       h("li", null, h("time", null, hhmm(p.ts)), h("strong", null, p.stage), p.detail ? " " + p.detail : "")));
   }
 
+  function prLabel(number, title) { return number < 0 ? (title || "Push") : "#" + number + " " + (title || "(no title)"); }
+
   function prLink(repo, number, title) {
-    return h("a", { class: "t", href: "#/pr/" + encodeURIComponent(repo) + "/" + number }, "#" + number + " " + (title || "(no title)"));
+    return h("a", { class: "t", href: "#/pr/" + encodeURIComponent(repo) + "/" + number }, prLabel(number, title));
+  }
+
+  // ---------------------------------------------------------------- AI team: four little characters
+  // Every svg string below is a constant written here. Nothing from the server is ever parsed as HTML.
+  const ROLE = {
+    senior_reviewer: { cls: "r-senior", tag: "&lt;/&gt;", glasses: true },
+    security_tester: { cls: "r-sec", tag: "SEC" },
+    dpdp_privacy: { cls: "r-priv", tag: "DPDP" },
+    fintech_domain: { cls: "r-fin", tag: "&#8377;" },
+  };
+  const DEFAULT_TEAM = [["senior_reviewer", "Senior Reviewer"], ["security_tester", "Security Tester"],
+    ["dpdp_privacy", "Privacy Officer"], ["fintech_domain", "Fintech Expert"]];
+
+  function avatarSvg(role) {
+    const tpl = document.createElement("template");
+    tpl.innerHTML = '<svg viewBox="0 0 120 124" aria-hidden="true" focusable="false">' +
+      '<line class="ant" x1="60" y1="14" x2="60" y2="27"/><circle class="ant-dot" cx="60" cy="10" r="5"/>' +
+      '<rect class="head" x="20" y="26" width="80" height="66" rx="20"/>' +
+      '<rect class="face" x="30" y="37" width="60" height="42" rx="13"/>' +
+      '<g class="eyes-open"><circle cx="48" cy="55" r="6"/><circle cx="72" cy="55" r="6"/></g>' +
+      '<g class="eyes-shut"><path d="M41 56h14M65 56h14"/></g>' +
+      (role.glasses ? '<g class="glasses"><circle cx="48" cy="55" r="10"/><circle cx="72" cy="55" r="10"/><path d="M58 55h4"/></g>' : "") +
+      '<path class="mouth-ok" d="M50 67q10 9 20 0"/><path class="mouth-work" d="M52 69h16"/><path class="mouth-bad" d="M50 72q10-9 20 0"/>' +
+      '<rect class="body" x="30" y="95" width="60" height="25" rx="9"/>' +
+      '<text class="tag-t" x="60" y="112" text-anchor="middle">' + role.tag + '</text>' +
+      '<g class="dots"><circle cx="88" cy="14" r="3"/><circle cx="98" cy="14" r="3"/><circle cx="108" cy="14" r="3"/></g>' +
+      '<g class="tag-ok"><circle cx="102" cy="92" r="13"/><path d="M96 92l5 5 9-10"/></g>' +
+      '<g class="tag-bad"><circle cx="102" cy="92" r="13"/><path d="M102 85v8M102 98v1"/></g>' +
+      '<text class="zz" x="92" y="26">z</text>' +
+      '</svg>';
+    return tpl.content.firstChild;
+  }
+
+  function sayFor(a) {
+    const n = (a.detail.match(/(\d+)/) || [])[1];
+    return { working: "Reading the code…", done: n === undefined ? "Done" : n === "0" ? "Done, all clear" : "Done, " + n + " finding(s)",
+      failed: "Got stuck, see the run", waiting: "Waiting for my turn", skipped: "Nothing to do this time",
+      stale: "No news for a while", idle: "Resting until the next push" }[a.state] || "";
+  }
+
+  function character(a) {
+    const role = ROLE[a.key] || { cls: "r-gen", tag: "AI" };
+    const el = h("div", { class: "char " + role.cls + " s-" + a.state, role: "group", "aria-label": a.label + ": " + sayFor(a) },
+      avatarSvg(role), h("div", { class: "name" }, a.label), h("div", { class: "say" }, sayFor(a)));
+    return el;
+  }
+
+  function teamView(team) {
+    const s = team[0];
+    let agents, head;
+    if (s) {
+      const stale = !s.finished && Date.now() - new Date(s.updated_at).getTime() > 20 * 60 * 1000;
+      agents = s.agents.filter((a) => a.state !== "skipped" || ROLE[a.key]).map((a) =>
+        stale && (a.state === "working" || a.state === "waiting") ? { ...a, state: "stale" } : a);
+      const status = s.finished ? h("span", { class: "badge b-ok" }, "Review finished")
+        : stale ? h("span", { class: "badge b-mute" }, "No update for 20 min")
+          : h("span", { class: "badge b-info" }, h("span", { class: "dot-run" }), "Working now");
+      head = h("div", { class: "team-head" },
+        h("div", null, h("div", { class: "muted" }, s.push ? "Reviewing a push" : "Reviewing a pull request"),
+          h("div", null, prLink(s.repo, s.pr, s.title), " ", h("span", { class: "muted" }, s.repo + " · started " + ago(s.started_at)))),
+        status);
+    } else {
+      agents = DEFAULT_TEAM.map(([key, label]) => ({ key, label, state: "idle", detail: "" }));
+      head = h("div", { class: "team-head" }, h("div", null, h("strong", null, "The AI team is resting."),
+        h("div", { class: "muted" }, "They wake up when someone pushes code or opens a pull request.")));
+    }
+    const earlier = team[1] ? h("p", { class: "muted team-prev" }, "Before that: ", prLink(team[1].repo, team[1].pr, team[1].title),
+      " · " + (team[1].finished ? "finished " : "last seen ") + ago(team[1].updated_at)) : null;
+    return h("section", { class: "team", "aria-label": "AI review team", "aria-live": "polite" },
+      head, h("div", { class: "chars" }, agents.map(character)), earlier);
   }
 
   // ---------------------------------------------------------------- views
@@ -134,10 +206,10 @@
         r.progress.length ? h("div", null, h("h3", { class: "muted", style: false }, "AI reviewers"), timeline(r.progress)) : null));
     });
 
-    const rows = d.prs.filter((p) => filter === "all" ? true : filter === "attention"
+    const rows = d.prs.filter((p) => filter === "all" ? true : filter === "push" ? p.state === "push" : filter === "attention"
       ? ["blocked", "would-block"].includes(p.gate.status) : p.state === "open");
     const table = rows.length ? h("div", { class: "scroll" }, h("table", null,
-      h("thead", null, h("tr", null, ["Pull request", "Author", "Gate", "Open findings", "Updated"].map((x) => h("th", { scope: "col" }, x)))),
+      h("thead", null, h("tr", null, ["Change", "Author", "Gate", "Open findings", "Updated"].map((x) => h("th", { scope: "col" }, x)))),
       h("tbody", null, rows.map((p) => h("tr", null,
         h("td", null, prLink(p.repo, p.number, p.title), h("div", { class: "muted" }, p.repo + (p.draft ? " · draft" : "") + (p.state !== "open" ? " · " + p.state : ""))),
         h("td", null, p.author),
@@ -148,9 +220,9 @@
 
     const btn = (key, label) => h("button", { type: "button", "aria-pressed": String(filter === key),
       onclick: () => { filter = key; render(); } }, label);
-    return h("div", null, h("h1", null, "Overview"), tiles,
+    return h("div", null, h("h1", null, "Overview"), teamView(d.team || []), tiles,
       h("h2", null, "Live now"), liveBox,
-      h("h2", null, "Pull requests"), h("div", { class: "filters" }, btn("open", "Open"), btn("attention", "Needs attention"), btn("all", "Last 7 days")),
+      h("h2", null, "Pull requests and pushes"), h("div", { class: "filters" }, btn("open", "Open"), btn("push", "Pushes"), btn("attention", "Needs attention"), btn("all", "Last 7 days")),
       table);
   }
 
@@ -187,8 +259,8 @@
 
     return h("div", null,
       h("div", { class: "crumbs" }, h("a", { href: "#/" }, "← Overview")),
-      h("h1", null, "#" + d.pr.number + " " + d.pr.title),
-      h("p", { class: "muted" }, d.pr.repo + " · by " + d.pr.author + " · " + d.pr.state + " · commit " + short(d.pr.head_sha) + " · ",
+      h("h1", null, prLabel(d.pr.number, d.pr.title)),
+      h("p", { class: "muted" }, d.pr.repo + (d.pr.author ? " · by " + d.pr.author : "") + " · " + d.pr.state + " · commit " + short(d.pr.head_sha) + " · ",
         h("a", { href: d.pr.url }, "open in GitHub")),
       banner,
       h("h2", null, "Findings"),
