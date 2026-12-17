@@ -1,5 +1,5 @@
 name: Finonest AI review
-description: Diff-only AI review (senior, security, DPDP, fintech) that comments on the PR and can block merge.
+description: Diff-only AI review (senior, security, DPDP, fintech) that comments on the PR (or the run summary on a push) and can block merge.
 
 inputs:
   openai-api-key:
@@ -30,7 +30,9 @@ inputs:
   head-sha:
     required: true
   pr-number:
-    required: true
+    description: Pull request number. 0 means a push with no PR (no comment is posted).
+    required: false
+    default: "0"
   pr-title:
     required: false
     default: ""

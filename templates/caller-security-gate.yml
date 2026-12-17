@@ -5,10 +5,14 @@ name: Security gate
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, edited]
+  push:
+    branches: [staging]       # developers push straight to staging: review each push too
 
 concurrency:
-  group: security-gate-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  # One group per pull request (a newer push replaces the older run) and one per pushed commit
+  # (every push gets its own review).
+  group: security-gate-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -16,8 +20,8 @@ permissions:
 
 jobs:
   gate:
-    # Fork PRs get no secrets. Gate internal branches only.
-    if: github.event.pull_request.head.repo.full_name == github.repository
+    # Fork PRs get no secrets. Gate internal branches only. Pushes are always internal.
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
     uses: Sparshjain28/finonest-security-gates/.github/workflows/security-gate.yml@v1
     with:
       mode: shadow            # shadow | enforce

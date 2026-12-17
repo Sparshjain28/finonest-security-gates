@@ -1,6 +1,9 @@
 name: Security gate (reusable)
 
 # Call this from each project repo. See templates/caller-security-gate.yml.
+# Runs on pull requests, and also on direct pushes to a branch such as staging ("push mode":
+# it reviews what changed since the previous push, cannot block the push, and writes its report
+# to the run summary instead of a PR comment).
 # The kit lives in Sparshjain28/finonest-security-gates. Pin @v1 to a tag
 # you control. In this repo's Settings > Actions > General > Access, allow
 # "Accessible from repositories in the organization".
@@ -31,8 +34,44 @@ on:
         required: false
 
 jobs:
+  range:
+    name: Range
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      base: ${{ steps.r.outputs.base }}
+      head: ${{ steps.r.outputs.head }}
+      pr: ${{ steps.r.outputs.pr }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+      - id: r
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PUSH_AFTER: ${{ github.sha }}
+        run: |
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            base="$PR_BASE"; head="$PR_HEAD"; pr="$PR_NUMBER"
+          else
+            base="$PUSH_BEFORE"; head="$PUSH_AFTER"; pr=0
+            # New branch (all zeros) or force push (old commit gone): review only the newest commit.
+            if [ "$base" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "${base}^{commit}" 2>/dev/null; then
+              if git rev-parse --verify --quiet "${head}^" >/dev/null; then base="$(git rev-parse "${head}^")"; else base="$head"; fi
+            fi
+          fi
+          { echo "base=$base"; echo "head=$head"; echo "pr=$pr"; } >> "$GITHUB_OUTPUT"
+          echo "Reviewing ${base:0:8}..${head:0:8} (pr=$pr)"
   scanners:
     name: Scanners
+    needs: range
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -40,16 +79,17 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
       - uses: Sparshjain28/finonest-security-gates/actions/scanners@v1
         with:
-          base-sha: ${{ github.event.pull_request.base.sha }}
-          head-sha: ${{ github.event.pull_request.head.sha }}
+          base-sha: ${{ needs.range.outputs.base }}
+          head-sha: ${{ needs.range.outputs.head }}
           mode: ${{ inputs.mode }}
 
   ai-review:
     name: AI review
+    needs: range
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -58,7 +98,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
       - id: review
         uses: Sparshjain28/finonest-security-gates/actions/ai-review@v1
@@ -69,10 +109,10 @@ jobs:
           dashboard-url: ${{ inputs.dashboard-url }}
           dashboard-token: ${{ secrets.DASHBOARD_TOKEN }}
           github-token: ${{ github.token }}
-          base-sha: ${{ github.event.pull_request.base.sha }}
-          head-sha: ${{ github.event.pull_request.head.sha }}
-          pr-number: ${{ github.event.pull_request.number }}
-          pr-title: ${{ github.event.pull_request.title }}
+          base-sha: ${{ needs.range.outputs.base }}
+          head-sha: ${{ needs.range.outputs.head }}
+          pr-number: ${{ needs.range.outputs.pr }}
+          pr-title: ${{ github.event.pull_request.title || github.event.head_commit.message }}
           mode: ${{ inputs.mode }}
       - name: Keep the findings as evidence
         if: always()
@@ -85,6 +125,9 @@ jobs:
 
   acknowledgements:
     name: Acknowledgements
+    # Tick-boxes live in the PR description, so this only exists on pull requests.
+    if: ${{ github.event_name == 'pull_request' }}
+    needs: range
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -92,12 +135,12 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
       - uses: Sparshjain28/finonest-security-gates/actions/pr-acks@v1
         with:
-          base-sha: ${{ github.event.pull_request.base.sha }}
-          head-sha: ${{ github.event.pull_request.head.sha }}
+          base-sha: ${{ needs.range.outputs.base }}
+          head-sha: ${{ needs.range.outputs.head }}
           pr-body: ${{ github.event.pull_request.body }}
           mode: ${{ inputs.mode }}
 
@@ -111,7 +154,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - name: Run project tests
         env:
           TEST_COMMAND: ${{ inputs.test-command }}

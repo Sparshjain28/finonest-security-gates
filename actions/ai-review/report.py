@@ -42,10 +42,14 @@ class Reporter:
         self.repo, self.pr, self.head = repo, int(pr), head
 
     def progress(self, stage: str, detail: str = "") -> None:
+        if self.pr <= 0:
+            return  # push mode (no pull request): the dashboard tracks pull requests only
         _post("/ingest/progress", {"repo": self.repo, "pr": self.pr, "head_sha": self.head,
                                    "stage": stage[:80], "detail": detail[:300]})
 
     def report(self, *, mode: str, passed: bool, reasons, provider: str, usage: dict, dropped: int, findings) -> None:
+        if self.pr <= 0:
+            return
         run_id = os.environ.get("GITHUB_RUN_ID", "")
         items = []
         for f in findings[:200]:
