@@ -84,3 +84,9 @@ python3 scripts/demo_events.py http://localhost:8765 $GITHUB_WEBHOOK_SECRET $ING
   findings appear on the Findings tab for 2 days.
 - Push rows come only from the engine feed. GitHub webhooks for push runs carry no PR, so the Workflow runs list
   stays empty for them.
+
+## Try it on your own computer (sample data, no login)
+
+    bash dashboard/run-demo.sh      # then open http://localhost:8000, Ctrl+C to stop
+
+Needs Python 3.10 or newer. It installs into a temporary folder and removes it when you stop. Demo settings only.
